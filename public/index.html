@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0d1829">
+<meta name="description" content="강원개발공사 사업소별 기상특보 및 안전조치 시범 상황판">
+<title>강원개발공사 기상안전 모니터링 시스템</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="districts.js"></script>
+<script defer src="map.js"></script>
+<script defer src="sites.js"></script>
+<script defer src="stations.js"></script>
+<script defer src="weather.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<aside class="sidebar">
+  <div class="brand"><span class="brand-mark" aria-hidden="true">◈</span><div><strong>강원개발공사</strong><span>현장안전관리</span></div></div>
+  <nav aria-label="주 메뉴">
+    <button data-view="overview" aria-current="page"><span aria-hidden="true">▦</span>상황판</button>
+    <button data-view="reports"><span aria-hidden="true">▤</span>안전 보고</button>
+    <button data-view="sites"><span aria-hidden="true">◎</span>현장 목록</button>
+  </nav>
+  
+</aside>
+<main>
+  <header class="topbar"><span id="breadcrumb">현장안전관리 <b>/</b> 상황판</span><div><button class="primary" id="new-report"><span aria-hidden="true">+</span> 안전 보고</button></div></header>
+  <div class="workspace">
+    <section id="overview">
+      <section class="hero" aria-labelledby="dashboard-title">
+        <div><p class="hero-kicker"><span class="kicker-rule"></span> 현장별 기상 모니터링</p><h1 id="dashboard-title"><span class="hero-organization">강원개발공사</span> 기상안전 모니터링 시스템</h1></div>
+        <div class="hero-meta">
+          <img class="hero-logo" src="gdco-logo.png" alt="" width="425" height="205">
+          <dl><dt>등록 현장</dt><dd id="hero-site-count"></dd></dl>
+        </div>
+      </section>
+      <section class="panel wx-panel" aria-labelledby="wx-title">
+        <header class="wx-header">
+          <div><h2 id="wx-title">현장별 기상 · 특보</h2><p id="obs-summary" aria-live="polite">기상청 관측 조회 중</p></div>
+          <div class="wx-actions">
+            <a class="secondary wx-link" href="https://www.weather.go.kr/w/weather/warning/status.do" target="_blank" rel="noopener noreferrer">기상청 특보</a>
+            <button class="secondary" id="refresh-weather">관측 새로고침</button>
+          </div>
+        </header>
+        <div class="warning-strip" id="warning-strip" aria-live="polite">기상특보 조회 중</div>
+        <div class="weather-grid">
+          <section class="region" aria-labelledby="regions-title">
+            <header class="panel-header"><div><h3 id="regions-title">강원특별자치도 현장 지도</h3><p id="map-count"></p></div></header>
+            <div class="map" id="map" aria-label="강원특별자치도 시·군별 날씨 및 사업장 지도"><canvas id="district-map" aria-hidden="true"></canvas><canvas id="precipitation-map" aria-hidden="true"></canvas><span class="sea-label" aria-hidden="true">동해</span><div id="district-buttons"></div><div id="map-pins"></div></div>
+            <div class="map-foot"><span><i class="map-key solid"></i> 현장 <i class="map-key hollow"></i> 인근 관측소 · 시·군을 눌러 현장 보기</span><a href="https://github.com/KnellBalm/kr-admin-geojson">지도 · 국토교통부 V-World</a></div>
+            <p class="map-foot">빗줄기 · 비 / 눈송이 · 눈 / 회색 표시 · 강수 형태 미확인 / 청록색 곡선 · 강풍특보 / ϟ · 천둥·번개 관측. 특보는 시·군 일부에만 해당할 수 있습니다.</p>
+            <section class="conditions" aria-labelledby="conditions-title">
+              <header class="panel-header"><div><h3 id="conditions-title">선택 현장</h3><p id="weather-location"></p></div><label class="sr-only" for="site-select">현장 선택</label><select id="site-select"></select></header>
+              <div id="weather-detail"></div>
+            </section>
+          </section>
+          <section class="wx-list" aria-labelledby="observations-title">
+            <header class="panel-header"><div><h3 id="observations-title">사업장 관측 현황</h3></div><span class="pill" id="wx-list-count"></span></header>
+            <div class="wx-filters"><label class="sr-only" for="district-select">시·군 선택</label><select id="district-select"><option value="">강원 전체</option></select><div class="wx-toggles" aria-label="기상 상태 필터"><button type="button" data-wx-filter="all" aria-pressed="true">전체</button><button type="button" data-wx-filter="attention" aria-pressed="false">이상 현장만</button><button type="button" data-wx-filter="warning" aria-pressed="false">특보만</button></div></div>
+            <label class="sr-only" for="wx-find">사업장 검색</label><input type="search" id="wx-find" placeholder="현장명 또는 관측소 검색">
+            <div class="wx-cards" id="wx-cards"></div>
+          </section>
+        </div>
+        <div class="wx-source"><a href="https://www.weather.go.kr/w/weather/land/aws-obs.do?sidoCode=5100000000" target="_blank" rel="noopener noreferrer">기상청 날씨누리 · 지역별 상세관측</a><span>이상 현장 필터는 지역 기상특보와 비·눈·강수 관측을 기준으로 합니다.</span></div>
+      </section>
+      <div class="metrics" id="metrics" aria-label="안전 보고 현황"></div>
+      <section class="panel report-panel" aria-labelledby="recent-title">
+        <header class="panel-header"><div><h2 id="recent-title">최근 안전 보고</h2><p>상황보고와 피해보고의 처리 상태</p></div><button class="secondary" data-go="reports">보고 이력 보기</button></header>
+        <div class="table-wrap"><table><thead><tr><th>보고 제목</th><th>현장</th><th>유형</th><th>접수일시</th><th>처리 상태</th></tr></thead><tbody id="recent-rows"></tbody></table></div>
+      </section>
+    </section>
+    <section id="reports" hidden>
+      <header class="view-header"><div><h1>안전 보고 이력</h1><p>현장별 상황보고와 피해보고를 조회하고 관리합니다.</p></div><button class="secondary" id="export">CSV 내려받기</button></header>
+      <section class="panel"><div class="filters"><label>현장<select id="filter-site"></select></label><label>보고 유형<select id="filter-type"><option value="">전체 유형</option><option>상황보고</option><option>피해보고</option></select></label><label>처리 상태<select id="filter-status"><option value="">전체 상태</option><option>접수</option><option>조치 중</option><option>조치 완료</option></select></label></div>
+      <div class="table-wrap"><table><thead><tr><th>보고 제목</th><th>현장</th><th>유형</th><th>접수일시</th><th>처리 상태</th><th>관리</th></tr></thead><tbody id="all-rows"></tbody></table></div></section>
+    </section>
+    <section id="sites" hidden>
+      <header class="view-header"><div><h1>현장 목록</h1><p>등록된 사업 주소와 지도 표시 상태를 확인할 수 있습니다.</p></div></header><div class="sites-grid" id="sites-list"></div>
+    </section>
+    <footer>강원개발공사 기상안전 모니터링 시스템 <span>시범 보고는 이 브라우저에 저장됩니다.</span></footer>
+  </div>
+</main>
+<dialog id="report-dialog" aria-labelledby="report-heading">
+  <form id="report-form">
+    <header><h2 id="report-heading">안전 보고 등록</h2><button type="button" class="close" data-close="report-dialog" aria-label="닫기">×</button></header>
+    <div class="form-grid"><label>현장<select id="report-site" name="site" required></select></label><label>유형<select id="report-type" name="type" required><option>상황보고</option><option>피해보고</option></select></label></div>
+    <label>제목<input id="report-title" name="title" maxlength="100" required placeholder="예시 · OO사업소 현황보고"></label>
+    <label>상세 내용<textarea name="description" rows="4" maxlength="1500" required></textarea></label>
+    <label>현장 사진 (선택)<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"><small>JPG, PNG, WebP · 최대 1MB</small></label>
+    <label class="photo-remove" id="photo-remove" hidden><input type="checkbox" name="remove-photo"> 기존 사진 삭제</label>
+    <p class="form-error" id="form-error" role="alert"></p>
+    <div class="dialog-actions"><button type="button" class="secondary" data-close="report-dialog">취소</button><button type="submit" class="primary" id="report-submit">등록</button></div>
+  </form>
+</dialog>
+<dialog id="detail-dialog" aria-labelledby="detail-title"><section><header><h2 id="detail-title"></h2><button class="close" data-close="detail-dialog" aria-label="닫기">×</button></header><div id="detail-body"></div><label for="detail-status">처리 상태</label><select id="detail-status"><option>접수</option><option>조치 중</option><option>조치 완료</option></select><p class="form-error" id="detail-error" role="alert"></p><div class="dialog-actions"><button class="secondary report-delete" id="delete-report">삭제</button><button class="secondary" id="edit-report">수정</button><button class="primary" id="save-status">상태 저장</button></div></section></dialog>
+<dialog id="delete-dialog" aria-labelledby="delete-title">
+  <form id="delete-form">
+    <header><h2 id="delete-title">안전 보고 삭제</h2></header>
+    <p id="delete-message"></p>
+    <p class="form-error" id="delete-error" role="alert"></p>
+    <div class="dialog-actions"><button type="button" class="secondary" data-close="delete-dialog" autofocus>취소</button><button type="submit" class="secondary report-delete">삭제</button></div>
+  </form>
+</dialog>
+<dialog id="site-weather-dialog" class="site-weather-dialog" aria-labelledby="site-weather-title">
+  <header class="site-weather-header"><div><h2 id="site-weather-title"></h2><p id="site-weather-address"></p></div><button type="button" class="close site-weather-close" data-close="site-weather-dialog" aria-label="현장 기상 상세 닫기" autofocus>×</button></header>
+  <div id="site-weather-content"></div>
+  <footer class="site-weather-footer"><a href="https://www.weather.go.kr/w/weather/land/aws-obs.do?sidoCode=5100000000" target="_blank" rel="noopener noreferrer">기상청 관측</a><a href="https://www.weather.go.kr/w/forecast/overall/short-term.do" target="_blank" rel="noopener noreferrer">기상청 시간별 예보</a></footer>
+</dialog>
+<dialog id="location-dialog" aria-labelledby="location-title"><form id="location-form"><header><h2 id="location-title">현장 좌표 설정</h2><button type="button" class="close" data-close="location-dialog" aria-label="닫기">×</button></header><p id="location-instructions"></p><div class="form-grid"><label>위도<input id="site-lat" name="latitude" type="number" min="37" max="38.7" step="any" required></label><label>경도<input id="site-lon" name="longitude" type="number" min="127" max="129.5" step="any" required></label></div><p class="form-error" id="location-error" role="alert"></p><div class="dialog-actions"><button type="button" class="secondary" id="reset-location">기본 위치로 복원</button><button type="submit" class="primary">좌표 저장</button></div></form></dialog>
+<div id="notice" role="status" aria-live="polite"></div>
+</body></html>
