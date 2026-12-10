@@ -1,0 +1,86 @@
+name: Sync weather site to Vercel
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17,47 * * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gangwon-weather-production
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Validate sync configuration
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          if [[ -z "$VERCEL_TOKEN" || -z "$VERCEL_ORG_ID" || -z "$VERCEL_PROJECT_ID" ]]; then
+            echo "::error::Configure VERCEL_TOKEN, VERCEL_ORG_ID, and VERCEL_PROJECT_ID before running sync."
+            exit 1
+          fi
+
+      - name: Download and verify published dashboard
+        run: |
+          node scripts/sync-site.mjs
+          find public -type f -name '*.js' -print0 | xargs -0 -r -n1 node --check
+          npm run build
+
+      - name: Save synchronized source
+        id: source
+        run: |
+          git add -- public
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Sync published weather dashboard'
+            git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+          fi
+          marker=refs/tags/weather-vercel-last-sync
+          previous="$(git rev-parse --verify "$marker" 2>/dev/null || true)"
+          deploy_files=(public api lib scripts styles package.json package-lock.json vercel.json)
+          previous_tree="$(git ls-tree "$previous" -- "${deploy_files[@]}" 2>/dev/null || true)"
+          source_tree="$(git ls-tree HEAD -- "${deploy_files[@]}")"
+          if [[ "$source_tree" != "$previous_tree" ]]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            echo "previous=$previous" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy synced build to Vercel
+        if: steps.source.outputs.deploy == 'true'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          deploy_dir="$(mktemp -d "$RUNNER_TEMP/weather-vercel.XXXXXX")"
+          git archive HEAD | tar -x -C "$deploy_dir"
+          cd "$deploy_dir"
+          npx --yes vercel@68.9.0 pull --yes --environment=production --token "$VERCEL_TOKEN"
+          npx --yes vercel@68.9.0 build --prod --token "$VERCEL_TOKEN"
+          npx --yes vercel@68.9.0 deploy --prebuilt --prod --token "$VERCEL_TOKEN"
+
+      - name: Record successful production deployment
+        if: steps.source.outputs.deploy == 'true'
+        env:
+          PREVIOUS_SYNC: ${{ steps.source.outputs.previous }}
+        run: |
+          marker=refs/tags/weather-vercel-last-sync
+          git tag -f weather-vercel-last-sync
+          git push --force-with-lease="$marker:$PREVIOUS_SYNC" origin "$marker"
